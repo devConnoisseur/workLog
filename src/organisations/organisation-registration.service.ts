@@ -227,7 +227,20 @@ export class OrganisationRegistrationService {
         }
 
         registration.step = RegistrationStep.AWAITING_OWNER_NAME;
-        await registration.save();
+        await this.registrationSessionModel.updateOne(
+            {
+                phoneNumber,
+                step: RegistrationStep.AWAITING_ORGANISATION_NAME,
+            },
+            {
+                $set: {
+                    organisationName: name,
+                    step: RegistrationStep.AWAITING_OWNER_NAME,
+                    expiresAt: registration.expiresAt,
+                },
+            },
+            { runValidators: false },
+        ).exec();
 
         return {
             text: [
