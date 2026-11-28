@@ -20,6 +20,7 @@ describe('OrganisationRegistrationService', () => {
 
     beforeEach(() => {
         process.env.WHATSAPP_REGISTRATION_FLOW_ID = 'test-flow-id';
+        process.env.WHATSAPP_REGISTRATION_FLOW_MODE = 'draft';
         userModel = {
             findOne: vi.fn().mockReturnValue(query(null)),
             create: vi.fn(),
@@ -57,6 +58,25 @@ describe('OrganisationRegistrationService', () => {
             expect.objectContaining({
                 $set: expect.objectContaining({
                     step: RegistrationStep.AWAITING_ORGANISATION_NAME,
+                }),
+            }),
+            expect.objectContaining({ upsert: true, new: true }),
+        );
+    });
+
+    it('starts chat-based registration without opening a blocked WhatsApp Flow', async () => {
+        process.env.WHATSAPP_REGISTRATION_FLOW_MODE = 'chat';
+
+        const response = await service.handleMessage('2349000000000', 'register_organisation');
+
+        expect(response?.text).toContain('full name of your company or organisation');
+        expect(response?.flow).toBeUndefined();
+        expect(registrationSessionModel.findOneAndUpdate).toHaveBeenCalledWith(
+            { phoneNumber: '2349000000000' },
+            expect.objectContaining({
+                $set: expect.objectContaining({
+                    step: RegistrationStep.AWAITING_ORGANISATION_NAME,
+                    flowToken: null,
                 }),
             }),
             expect.objectContaining({ upsert: true, new: true }),
