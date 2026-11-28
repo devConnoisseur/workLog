@@ -128,7 +128,10 @@ describe('OrganisationRegistrationService', () => {
     });
 
     it('allows the user to choose which registration detail to edit', async () => {
-        registrationSessionModel.updateOne.mockReturnValue(query({ modifiedCount: 1 }));
+        registrationSessionModel.findOne.mockReturnValue(query({
+            step: RegistrationStep.AWAITING_CONFIRMATION,
+            expiresAt: new Date(Date.now() + 60_000),
+        }));
 
         const response = await service.handleMessage('2349000000000', 'edit_registration_details');
 
