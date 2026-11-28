@@ -17,7 +17,12 @@ export class Organisation {
     @Prop({ type: MongooseSchema.Types.ObjectId, ref: User.name, required: true })
     createdBy: Types.ObjectId;
 
-    @Prop({ required: true, enum: OrganisationStatus, default: OrganisationStatus.ACTIVE })
+    @Prop({
+        type: String,
+        required: true,
+        enum: Object.values(OrganisationStatus),
+        default: OrganisationStatus.ACTIVE,
+    })
     status: OrganisationStatus;
 }
 
