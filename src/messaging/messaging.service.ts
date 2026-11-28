@@ -51,9 +51,8 @@ export class MessagingService {
             text: [
                 '🏢 *Register an organisation*',
                 '',
-                'Create a WorkLog workspace for your company. The person who registers it becomes its owner and can invite the team.',
-                '',
-                'Organisation registration will be available here soon.',
+                'To create a WorkLog workspace, return to the main menu and choose Register.',
+                'If registration does not start, please try again in a moment.',
             ].join('\n'),
             buttons: [{ id: 'main_menu', label: 'Main menu' }],
         };
@@ -64,11 +63,11 @@ export class MessagingService {
             text: [
                 '👥 *Join an organisation*',
                 '',
-                'Use the WhatsApp number linked to your WorkLog account to access your organisations.',
-                '',
-                'If your account belongs to more than one organisation, you will be able to choose which one to open.',
+                'Use the WhatsApp number linked to your WorkLog account to access organisations where you have been invited.',
                 '',
                 'If you do not have access yet, ask an organisation administrator to invite you.',
+                '',
+                'Organisation selection will be available when the joining flow is enabled.',
             ].join('\n'),
             buttons: [{ id: 'main_menu', label: 'Main menu' }],
         };
@@ -82,7 +81,7 @@ export class MessagingService {
                 'WorkLog helps teams manage work activities and stay connected.',
                 '',
                 '*Register* — create a new organisation.',
-                '*Join* — access the organisations linked to your WorkLog account.',
+                '*Join* — access organisations linked to your WorkLog account.',
                 '',
                 'Send /start at any time to return to the main menu.',
             ].join('\n'),
