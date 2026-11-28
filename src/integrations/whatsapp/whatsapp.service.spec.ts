@@ -24,6 +24,7 @@ describe('WhatsappWebhookService', () => {
         messagingService = new MessagingService();
         registrationService = {
             handleMessage: vi.fn().mockResolvedValue(null),
+            handleFlowSubmission: vi.fn().mockResolvedValue({ text: 'Please confirm your organisation details.' }),
         };
 
         service = new WhatsappWebhookService(
