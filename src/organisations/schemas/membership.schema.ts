@@ -25,10 +25,15 @@ export class Membership {
     @Prop({ type: MongooseSchema.Types.ObjectId, ref: Organisation.name, required: true })
     organisationId: Types.ObjectId;
 
-    @Prop({ required: true, enum: MembershipRole })
+    @Prop({ type: String, required: true, enum: Object.values(MembershipRole) })
     role: MembershipRole;
 
-    @Prop({ required: true, enum: MembershipStatus, default: MembershipStatus.ACTIVE })
+    @Prop({
+        type: String,
+        required: true,
+        enum: Object.values(MembershipStatus),
+        default: MembershipStatus.ACTIVE,
+    })
     status: MembershipStatus;
 }
 
