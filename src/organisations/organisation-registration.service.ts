@@ -43,6 +43,12 @@ export class OrganisationRegistrationService {
         }
 
         if (['/start', 'start', 'main_menu'].includes(command)) {
+            const current = await this.registrationSessionModel.findOne({ phoneNumber }).exec();
+
+            if (current?.step === RegistrationStep.CREATING && current.expiresAt.getTime() > Date.now()) {
+                return this.processingResponse();
+            }
+
             await this.registrationSessionModel.deleteOne({ phoneNumber }).exec();
             return null;
         }
@@ -75,7 +81,7 @@ export class OrganisationRegistrationService {
 
         switch (registration.step) {
             case RegistrationStep.AWAITING_ORGANISATION_NAME:
-                return this.saveOrganisationName(registration, input);
+                return this.saveOrganisationName(registration, phoneNumber, input);
 
             case RegistrationStep.AWAITING_OWNER_NAME:
                 return this.saveOwnerName(registration, input);
@@ -83,10 +89,17 @@ export class OrganisationRegistrationService {
             case RegistrationStep.AWAITING_CONFIRMATION:
                 return this.handleConfirmation(phoneNumber, command);
 
+            case RegistrationStep.AWAITING_EDIT_FIELD:
+                return this.handleEditField(phoneNumber, command);
+
+            case RegistrationStep.AWAITING_EDIT_ORGANISATION_NAME:
+                return this.saveEditedOrganisationName(registration, input);
+
+            case RegistrationStep.AWAITING_EDIT_OWNER_NAME:
+                return this.saveEditedOwnerName(registration, input);
+
             case RegistrationStep.CREATING:
-                return {
-                    text: 'Your organisation registration is being processed. Please wait a moment.',
-                };
+                return this.processingResponse();
 
             default:
                 return null;
@@ -94,6 +107,12 @@ export class OrganisationRegistrationService {
     }
 
     private async startRegistration(phoneNumber: string): Promise<BotResponseInterface> {
+        const current = await this.registrationSessionModel.findOne({ phoneNumber }).exec();
+
+        if (current?.step === RegistrationStep.CREATING && current.expiresAt.getTime() > Date.now()) {
+            return this.processingResponse();
+        }
+
         await this.registrationSessionModel.findOneAndUpdate(
             { phoneNumber },
             {
@@ -121,6 +140,7 @@ export class OrganisationRegistrationService {
 
     private async saveOrganisationName(
         registration: RegistrationSessionDocument,
+        phoneNumber: string,
         input: string,
     ): Promise<BotResponseInterface> {
         const name = this.normaliseName(input);
@@ -133,8 +153,19 @@ export class OrganisationRegistrationService {
         }
 
         registration.organisationName = name;
-        registration.step = RegistrationStep.AWAITING_OWNER_NAME;
         registration.expiresAt = this.sessionExpiry();
+
+        const existingUser = await this.userModel.findOne({ phoneNumber }).exec();
+
+        if (existingUser) {
+            registration.ownerName = existingUser.fullName;
+            registration.step = RegistrationStep.AWAITING_CONFIRMATION;
+            await registration.save();
+
+            return this.confirmationResponse(name, existingUser.fullName);
+        }
+
+        registration.step = RegistrationStep.AWAITING_OWNER_NAME;
         await registration.save();
 
         return {
@@ -172,25 +203,28 @@ export class OrganisationRegistrationService {
         phoneNumber: string,
         command: string,
     ): Promise<BotResponseInterface> {
-        if (['edit_organisation_name', 'edit', 'edit name'].includes(command)) {
+        if (['edit_registration_details', 'edit', 'edit details'].includes(command)) {
             await this.registrationSessionModel.updateOne(
                 { phoneNumber, step: RegistrationStep.AWAITING_CONFIRMATION },
                 {
                     $set: {
-                        step: RegistrationStep.AWAITING_ORGANISATION_NAME,
+                        step: RegistrationStep.AWAITING_EDIT_FIELD,
                         expiresAt: this.sessionExpiry(),
                     },
                 },
             ).exec();
 
-            return {
-                text: 'No problem. What is the correct full name of your organisation?',
-                buttons: [{ id: 'cancel_registration', label: 'Cancel' }],
-            };
+            return this.editOptionsResponse();
         }
 
-        if (['cancel_registration', '/cancel', 'cancel'].includes(command)) {
-            return this.cancelRegistration(phoneNumber);
+        if (command === 'edit_organisation_name') {
+            await this.setRegistrationStep(phoneNumber, RegistrationStep.AWAITING_EDIT_ORGANISATION_NAME);
+            return this.askForOrganisationName(true);
+        }
+
+        if (command === 'edit_owner_name') {
+            await this.setRegistrationStep(phoneNumber, RegistrationStep.AWAITING_EDIT_OWNER_NAME);
+            return this.askForOwnerName(true);
         }
 
         if (['confirm_registration', 'confirm', 'yes'].includes(command)) {
@@ -207,6 +241,107 @@ export class OrganisationRegistrationService {
         }
 
         return this.confirmationResponse(registration.organisationName, registration.ownerName);
+    }
+
+    private async handleEditField(
+        phoneNumber: string,
+        command: string,
+    ): Promise<BotResponseInterface> {
+        if (command === 'edit_organisation_name') {
+            await this.setRegistrationStep(phoneNumber, RegistrationStep.AWAITING_EDIT_ORGANISATION_NAME);
+            return this.askForOrganisationName(true);
+        }
+
+        if (command === 'edit_owner_name') {
+            await this.setRegistrationStep(phoneNumber, RegistrationStep.AWAITING_EDIT_OWNER_NAME);
+            return this.askForOwnerName(true);
+        }
+
+        if (command === 'back_to_confirmation') {
+            const registration = await this.registrationSessionModel.findOne({ phoneNumber }).exec();
+
+            if (!registration) {
+                return {
+                    text: 'Your registration session is no longer available. Send /register to start again.',
+                    buttons: [{ id: 'main_menu', label: 'Main menu' }],
+                };
+            }
+
+            registration.step = RegistrationStep.AWAITING_CONFIRMATION;
+            registration.expiresAt = this.sessionExpiry();
+            await registration.save();
+
+            return this.confirmationResponse(registration.organisationName, registration.ownerName);
+        }
+
+        return this.editOptionsResponse();
+    }
+
+    private async saveEditedOrganisationName(
+        registration: RegistrationSessionDocument,
+        input: string,
+    ): Promise<BotResponseInterface> {
+        const name = this.normaliseName(input);
+
+        if (name.length < 2 || name.length > 100) {
+            return this.askForOrganisationName(true, 'Please enter an organisation name between 2 and 100 characters.');
+        }
+
+        registration.organisationName = name;
+        registration.step = RegistrationStep.AWAITING_CONFIRMATION;
+        registration.expiresAt = this.sessionExpiry();
+        await registration.save();
+
+        return this.confirmationResponse(registration.organisationName, registration.ownerName);
+    }
+
+    private async saveEditedOwnerName(
+        registration: RegistrationSessionDocument,
+        input: string,
+    ): Promise<BotResponseInterface> {
+        const name = this.normaliseName(input);
+
+        if (name.length < 2 || name.length > 80) {
+            return this.askForOwnerName(true, 'Please enter your name between 2 and 80 characters.');
+        }
+
+        registration.ownerName = name;
+        registration.step = RegistrationStep.AWAITING_CONFIRMATION;
+        registration.expiresAt = this.sessionExpiry();
+        await registration.save();
+
+        return this.confirmationResponse(registration.organisationName, registration.ownerName);
+    }
+
+    private async setRegistrationStep(phoneNumber: string, step: RegistrationStep): Promise<void> {
+        await this.registrationSessionModel.updateOne(
+            { phoneNumber },
+            { $set: { step, expiresAt: this.sessionExpiry() } },
+        ).exec();
+    }
+
+    private askForOrganisationName(
+        editing = false,
+        message = 'What is the full name of your company or organisation?',
+    ): BotResponseInterface {
+        return {
+            text: editing
+                ? '✏️ *Update organisation name*\n\n' + message
+                : message,
+            buttons: [{ id: 'cancel_registration', label: 'Cancel' }],
+        };
+    }
+
+    private askForOwnerName(
+        editing = false,
+        message = 'What is your full name?',
+    ): BotResponseInterface {
+        return {
+            text: editing
+                ? '✏️ *Update owner name*\n\n' + message
+                : message,
+            buttons: [{ id: 'cancel_registration', label: 'Cancel' }],
+        };
     }
 
     private async createOrganisation(phoneNumber: string): Promise<BotResponseInterface> {
@@ -229,7 +364,7 @@ export class OrganisationRegistrationService {
             const current = await this.registrationSessionModel.findOne({ phoneNumber }).exec();
 
             if (current?.step === RegistrationStep.CREATING) {
-                return { text: 'Your organisation registration is already being processed. Please wait a moment.' };
+                return this.processingResponse();
             }
 
             return {
@@ -239,6 +374,7 @@ export class OrganisationRegistrationService {
         }
 
         let mongoSession: ClientSession | undefined;
+        let ownerName = claimedRegistration.ownerName;
 
         try {
             mongoSession = await this.connection.startSession();
@@ -256,6 +392,8 @@ export class OrganisationRegistrationService {
                     user.fullName = claimedRegistration.ownerName;
                     await user.save({ session: mongoSession });
                 }
+
+                ownerName = user.fullName;
 
                 const [organisation] = await this.organisationModel.create(
                     [{
@@ -286,7 +424,7 @@ export class OrganisationRegistrationService {
                     '🎉 *Your WorkLog organisation is ready!*',
                     '',
                     '*Organisation:* ' + claimedRegistration.organisationName,
-                    '*Owner:* ' + claimedRegistration.ownerName,
+                    '*Owner:* ' + ownerName,
                     '*WhatsApp:* +' + phoneNumber,
                     '*Role:* Owner',
                     '',
@@ -319,7 +457,7 @@ export class OrganisationRegistrationService {
                 ].join('\n'),
                 buttons: [
                     { id: 'confirm_registration', label: 'Confirm' },
-                    { id: 'edit_organisation_name', label: 'Edit org name' },
+                    { id: 'edit_registration_details', label: 'Edit details' },
                     { id: 'cancel_registration', label: 'Cancel' },
                 ],
             };
@@ -329,6 +467,12 @@ export class OrganisationRegistrationService {
     }
 
     private async cancelRegistration(phoneNumber: string): Promise<BotResponseInterface> {
+        const current = await this.registrationSessionModel.findOne({ phoneNumber }).exec();
+
+        if (current?.step === RegistrationStep.CREATING && current.expiresAt.getTime() > Date.now()) {
+            return this.processingResponse();
+        }
+
         const result = await this.registrationSessionModel.deleteOne({ phoneNumber }).exec();
 
         return {
@@ -351,9 +495,26 @@ export class OrganisationRegistrationService {
             ].join('\n'),
             buttons: [
                 { id: 'confirm_registration', label: 'Confirm' },
-                { id: 'edit_organisation_name', label: 'Edit org name' },
+                { id: 'edit_registration_details', label: 'Edit details' },
                 { id: 'cancel_registration', label: 'Cancel' },
             ],
+        };
+    }
+
+    private editOptionsResponse(): BotResponseInterface {
+        return {
+            text: 'Which registration detail would you like to change?',
+            buttons: [
+                { id: 'edit_organisation_name', label: 'Org name' },
+                { id: 'edit_owner_name', label: 'Owner name' },
+                { id: 'back_to_confirmation', label: 'Back' },
+            ],
+        };
+    }
+
+    private processingResponse(): BotResponseInterface {
+        return {
+            text: 'Your organisation registration is being processed. Please wait a moment.',
         };
     }
 
