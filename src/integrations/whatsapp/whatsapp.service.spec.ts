@@ -66,7 +66,7 @@ describe('WhatsappWebhookService', () => {
         expect(options.headers.Authorization).toBe('Bearer test-token');
     });
 
-    it('routes a button reply through MessagingService', async () => {
+    it('routes a button reply through MessagingService and returns a main-menu button', async () => {
         const payload: WhatsAppWebhookPayload = {
             object: 'whatsapp_business_account',
             entry: [{
@@ -99,8 +99,19 @@ describe('WhatsappWebhookService', () => {
         await service.handleWebhook(payload);
 
         expect(httpService.post).toHaveBeenCalledOnce();
-        expect(httpService.post.mock.calls[0][1].type).toBe('text');
-        expect(httpService.post.mock.calls[0][1].text.body).toContain('Join an organisation');
+        const body = httpService.post.mock.calls[0][1];
+
+        expect(body.type).toBe('interactive');
+        expect(body.interactive.body.text).toContain('Join an organisation');
+        expect(body.interactive.action.buttons).toEqual([
+            {
+                type: 'reply',
+                reply: {
+                    id: 'main_menu',
+                    title: 'Main menu',
+                },
+            },
+        ]);
     });
 
     it('ignores delivery status notifications', async () => {
