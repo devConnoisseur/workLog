@@ -1,0 +1,133 @@
+import { of } from 'rxjs';
+import { HttpService } from '@nestjs/axios';
+import { ConfigService } from '@nestjs/config';
+
+import { WhatsappWebhookService } from './whatsapp.service.js';
+import { MessagingService } from '../../messaging/messaging.service.js';
+import type { WhatsAppWebhookPayload } from './interfaces/whatsapp-webhook.interface.js';
+
+describe('WhatsappWebhookService', () => {
+    let service: WhatsappWebhookService;
+    let httpService: { post: ReturnType<typeof vi.fn> };
+    let configService: { getOrThrow: ReturnType<typeof vi.fn>; get: ReturnType<typeof vi.fn> };
+    let messagingService: MessagingService;
+
+    beforeEach(() => {
+        httpService = {
+            post: vi.fn().mockReturnValue(of({ data: { messages: [{ id: 'wamid.test' }] } })),
+        };
+        configService = {
+            getOrThrow: vi.fn().mockReturnValue('test-token'),
+            get: vi.fn().mockReturnValue('v27.0'),
+        };
+        messagingService = new MessagingService();
+
+        service = new WhatsappWebhookService(
+            httpService as unknown as HttpService,
+            configService as unknown as ConfigService,
+            messagingService,
+        );
+    });
+
+    it('sends the start menu when a user sends /start', async () => {
+        const payload: WhatsAppWebhookPayload = {
+            object: 'whatsapp_business_account',
+            entry: [{
+                id: 'account-id',
+                changes: [{
+                    field: 'messages',
+                    value: {
+                        metadata: {
+                            display_phone_number: '15550000000',
+                            phone_number_id: 'phone-id',
+                        },
+                        messages: [{
+                            from: '2349000000000',
+                            id: 'message-id',
+                            timestamp: '1',
+                            type: 'text',
+                            text: { body: '/start' },
+                        }],
+                    },
+                }],
+            }],
+        };
+
+        await service.handleWebhook(payload);
+
+        expect(httpService.post).toHaveBeenCalledOnce();
+        const [url, body, options] = httpService.post.mock.calls[0];
+
+        expect(url).toBe('https://graph.facebook.com/v27.0/phone-id/messages');
+        expect(body.type).toBe('interactive');
+        expect(body.interactive.action.buttons).toHaveLength(3);
+        expect(body.interactive.action.buttons.map((button: { reply: { id: string } }) => button.reply.id))
+            .toEqual(['register_organisation', 'join_organisation', 'help']);
+        expect(options.headers.Authorization).toBe('Bearer test-token');
+    });
+
+    it('routes a button reply through MessagingService', async () => {
+        const payload: WhatsAppWebhookPayload = {
+            object: 'whatsapp_business_account',
+            entry: [{
+                id: 'account-id',
+                changes: [{
+                    field: 'messages',
+                    value: {
+                        metadata: {
+                            display_phone_number: '15550000000',
+                            phone_number_id: 'phone-id',
+                        },
+                        messages: [{
+                            from: '2349000000000',
+                            id: 'message-id',
+                            timestamp: '1',
+                            type: 'interactive',
+                            interactive: {
+                                type: 'button_reply',
+                                button_reply: {
+                                    id: 'join_organisation',
+                                    title: 'Join',
+                                },
+                            },
+                        }],
+                    },
+                }],
+            }],
+        };
+
+        await service.handleWebhook(payload);
+
+        expect(httpService.post).toHaveBeenCalledOnce();
+        expect(httpService.post.mock.calls[0][1].type).toBe('text');
+        expect(httpService.post.mock.calls[0][1].text.body).toContain('Join an organisation');
+    });
+
+    it('ignores delivery status notifications', async () => {
+        const payload: WhatsAppWebhookPayload = {
+            object: 'whatsapp_business_account',
+            entry: [{
+                id: 'account-id',
+                changes: [{
+                    field: 'messages',
+                    value: {
+                        metadata: {
+                            display_phone_number: '15550000000',
+                            phone_number_id: 'phone-id',
+                        },
+                        statuses: [{
+                            id: 'wamid.test',
+                            status: 'delivered',
+                            timestamp: '1',
+                            recipient_id: '2349000000000',
+                        }],
+                    },
+                }],
+            }],
+        };
+
+        await service.handleWebhook(payload);
+
+        expect(httpService.post).not.toHaveBeenCalled();
+    });
+});
