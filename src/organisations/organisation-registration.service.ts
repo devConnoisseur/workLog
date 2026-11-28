@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import type { ClientSession, Connection, Model } from 'mongoose';
 
@@ -7,6 +7,7 @@ import type { BotResponseInterface } from '../messaging/interfaces/bot-response.
 import { User } from './schemas/user.schema.js';
 import { Organisation } from './schemas/organisation.schema.js';
 import { Membership, MembershipRole, MembershipStatus } from './schemas/membership.schema.js';
+import { OwnerInvitation, OwnerInvitationStatus } from './schemas/owner-invitation.schema.js';
 import {
     RegistrationSession,
     RegistrationStep,
@@ -29,6 +30,8 @@ export class OrganisationRegistrationService {
         private readonly membershipModel: Model<Membership>,
         @InjectModel(RegistrationSession.name)
         private readonly registrationSessionModel: Model<RegistrationSession>,
+        @InjectModel(OwnerInvitation.name)
+        private readonly ownerInvitationModel: Model<OwnerInvitation>,
         @InjectConnection()
         private readonly connection: Connection,
     ) {}
@@ -90,6 +93,9 @@ export class OrganisationRegistrationService {
             return this.cancelRegistration(phoneNumber);
         }
 
+        const invitationResponse = await this.handleOwnerInvitationMessage(phoneNumber, input);
+        if (invitationResponse) return invitationResponse;
+
         if (['/register', 'register', 'register_organisation'].includes(command)) {
             return this.startRegistration(phoneNumber);
         }
@@ -116,8 +122,12 @@ export class OrganisationRegistrationService {
             case RegistrationStep.AWAITING_ORGANISATION_NAME:
                 return this.saveOrganisationName(registration, phoneNumber, input);
 
+            case RegistrationStep.AWAITING_OWNER_STATUS:
+                return this.saveOwnerStatus(registration, command);
             case RegistrationStep.AWAITING_OWNER_NAME:
                 return this.saveOwnerName(registration, input);
+            case RegistrationStep.AWAITING_REGISTRANT_NAME:
+                return this.saveRegistrantName(registration, input);
 
             case RegistrationStep.AWAITING_CONFIRMATION:
                 return this.handleConfirmation(phoneNumber, command);
@@ -147,8 +157,12 @@ export class OrganisationRegistrationService {
         switch (registration.step) {
             case RegistrationStep.AWAITING_ORGANISATION_NAME:
                 return this.askForOrganisationName();
+            case RegistrationStep.AWAITING_OWNER_STATUS:
+                return this.askIfRegistrantIsOwner();
             case RegistrationStep.AWAITING_OWNER_NAME:
                 return this.askForOwnerName();
+            case RegistrationStep.AWAITING_REGISTRANT_NAME:
+                return { text: 'What is your full name? We will use this to identify who registered the organisation.' };
             case RegistrationStep.AWAITING_CONFIRMATION:
                 return this.confirmationResponse(registration.organisationName, registration.ownerName);
             case RegistrationStep.AWAITING_EDIT_FIELD:
@@ -183,6 +197,8 @@ export class OrganisationRegistrationService {
                 step: RegistrationStep.AWAITING_ORGANISATION_NAME,
                 organisationName: '',
                 ownerName: '',
+                registrantName: '',
+                registrantIsOwner: null,
                 flowToken,
                 expiresAt: this.sessionExpiry(),
             } },
@@ -217,16 +233,14 @@ export class OrganisationRegistrationService {
         registration.expiresAt = this.sessionExpiry();
 
         const existingUser = await this.userModel.findOne({ phoneNumber }).exec();
-
         if (existingUser) {
-            registration.ownerName = existingUser.fullName;
-            registration.step = RegistrationStep.AWAITING_CONFIRMATION;
-            await registration.save();
-
-            return this.confirmationResponse(name, existingUser.fullName);
+            registration.registrantName = existingUser.fullName;
+            registration.step = RegistrationStep.AWAITING_OWNER_STATUS;
+            await this.registrationSessionModel.updateOne({ phoneNumber }, { $set: { organisationName: name, registrantName: existingUser.fullName, step: RegistrationStep.AWAITING_OWNER_STATUS, expiresAt: registration.expiresAt } }, { runValidators: false }).exec();
+            return this.askIfRegistrantIsOwner();
         }
 
-        registration.step = RegistrationStep.AWAITING_OWNER_NAME;
+        registration.step = RegistrationStep.AWAITING_REGISTRANT_NAME;
         await this.registrationSessionModel.updateOne(
             {
                 phoneNumber,
@@ -235,7 +249,7 @@ export class OrganisationRegistrationService {
             {
                 $set: {
                     organisationName: name,
-                    step: RegistrationStep.AWAITING_OWNER_NAME,
+                    step: RegistrationStep.AWAITING_REGISTRANT_NAME,
                     expiresAt: registration.expiresAt,
                 },
             },
@@ -246,7 +260,7 @@ export class OrganisationRegistrationService {
             text: [
                 'Great. Your organisation will be *' + name + '*.',
                 '',
-                'What is your full name? You will be registered as the organisation owner.',
+                'What is your full name?',
             ].join('\n'),
             buttons: [{ id: 'cancel_registration', label: 'Cancel' }],
         };
@@ -266,11 +280,78 @@ export class OrganisationRegistrationService {
         }
 
         registration.ownerName = name;
-        registration.step = RegistrationStep.AWAITING_CONFIRMATION;
+        registration.step = RegistrationStep.AWAITING_OWNER_STATUS;
         registration.expiresAt = this.sessionExpiry();
         await registration.save();
 
-        return this.confirmationResponse(registration.organisationName, name);
+        return this.askIfRegistrantIsOwner();
+    }
+
+    private async saveRegistrantName(registration: RegistrationSessionDocument, input: string): Promise<BotResponseInterface> {
+        const name = this.normaliseName(input);
+        if (name.length < 2 || name.length > 80) return { text: 'Please enter your name between 2 and 80 characters.' };
+        registration.registrantName = name;
+        registration.step = RegistrationStep.AWAITING_OWNER_STATUS;
+        registration.expiresAt = this.sessionExpiry();
+        await this.registrationSessionModel.updateOne({ phoneNumber: registration.phoneNumber }, { $set: { registrantName: name, step: registration.step, expiresAt: registration.expiresAt } }, { runValidators: false }).exec();
+        return this.askIfRegistrantIsOwner();
+    }
+
+    private async saveOwnerStatus(registration: RegistrationSessionDocument, command: string): Promise<BotResponseInterface> {
+        if (['yes', 'i_am_owner', 'owner_yes'].includes(command)) {
+            registration.registrantIsOwner = true;
+            registration.ownerName = registration.registrantName || registration.ownerName;
+            registration.step = RegistrationStep.AWAITING_CONFIRMATION;
+        } else if (['no', 'not_owner', 'owner_no'].includes(command)) {
+            registration.registrantIsOwner = false;
+            registration.ownerName = '';
+            registration.step = RegistrationStep.AWAITING_CONFIRMATION;
+        } else {
+            return this.askIfRegistrantIsOwner();
+        }
+        registration.expiresAt = this.sessionExpiry();
+        await this.registrationSessionModel.updateOne({ phoneNumber: registration.phoneNumber }, { $set: { registrantIsOwner: registration.registrantIsOwner, ownerName: registration.ownerName, step: registration.step, expiresAt: registration.expiresAt } }, { runValidators: false }).exec();
+        return this.confirmationResponse(registration.organisationName, registration.registrantIsOwner ? registration.ownerName : 'To be invited by the owner');
+    }
+
+    private askIfRegistrantIsOwner(): BotResponseInterface {
+        return { text: 'Are you the owner of this organisation?', buttons: [{ id: 'i_am_owner', label: 'Yes, I am the owner' }, { id: 'not_owner', label: 'No, I am registering for someone' }] };
+    }
+
+    private async handleOwnerInvitationMessage(phoneNumber: string, input: string): Promise<BotResponseInterface | null> {
+        const command = input.trim();
+        const match = /^owner_accept_([a-f0-9]{48,128})$/i.exec(command);
+        if (match) {
+            const tokenHash = createHash('sha256').update(match[1]).digest('hex');
+            const invitation = await this.ownerInvitationModel.findOne({ tokenHash, status: OwnerInvitationStatus.PENDING, expiresAt: { $gt: new Date() } }).exec();
+            if (!invitation) return { text: 'This owner invitation is invalid or has expired. Ask the person who registered the organisation to send a new invitation.' };
+            invitation.status = OwnerInvitationStatus.AWAITING_OWNER_NAME;
+            invitation.acceptedByPhone = phoneNumber;
+            await invitation.save();
+            return { text: 'You are accepting the ownership invitation. What is your full name?' };
+        }
+        const pending = await this.ownerInvitationModel.findOne({ acceptedByPhone: phoneNumber, status: OwnerInvitationStatus.AWAITING_OWNER_NAME, expiresAt: { $gt: new Date() } }).exec();
+        if (!pending) return null;
+        const ownerName = this.normaliseName(command);
+        if (ownerName.length < 2 || ownerName.length > 80) return { text: 'Please enter your full name (2–80 characters).' };
+        const mongoSession = await this.connection.startSession();
+        try {
+            await mongoSession.withTransaction(async () => {
+                let owner = await this.userModel.findOne({ phoneNumber }).session(mongoSession).exec();
+                if (!owner) [owner] = await this.userModel.create([{ phoneNumber, fullName: ownerName }], { session: mongoSession });
+                const organisation = await this.organisationModel.findById(pending.organisationId).session(mongoSession).exec();
+                if (!organisation || organisation.status !== 'PENDING_OWNER' || organisation.ownerUserId) throw new Error('Organisation is no longer awaiting an owner');
+                organisation.ownerUserId = owner._id;
+                organisation.status = 'ACTIVE' as any;
+                await organisation.save({ session: mongoSession });
+                await this.membershipModel.create([{ userId: owner._id, organisationId: organisation._id, role: MembershipRole.OWNER, status: MembershipStatus.ACTIVE }], { session: mongoSession });
+                pending.ownerName = ownerName;
+                pending.status = OwnerInvitationStatus.ACCEPTED;
+                pending.acceptedAt = new Date();
+                await pending.save({ session: mongoSession });
+            });
+            return { text: '🎉 You are now the owner of the organisation. Your WorkLog owner membership is active.' };
+        } finally { await mongoSession.endSession(); }
     }
 
     private async handleConfirmation(
@@ -448,7 +529,8 @@ export class OrganisationRegistrationService {
         }
 
         let mongoSession: ClientSession | undefined;
-        let ownerName = claimedRegistration.ownerName;
+        let ownerName = claimedRegistration.registrantIsOwner ? claimedRegistration.ownerName : 'Pending owner acceptance';
+        const invitationToken = claimedRegistration.registrantIsOwner ? null : randomBytes(32).toString('hex');
 
         try {
             mongoSession = await this.connection.startSession();
@@ -458,34 +540,34 @@ export class OrganisationRegistrationService {
 
                 if (!user) {
                     const [createdUser] = await this.userModel.create(
-                        [{ phoneNumber, fullName: claimedRegistration.ownerName }],
+                        [{ phoneNumber, fullName: claimedRegistration.registrantName || claimedRegistration.ownerName }],
                         { session: mongoSession },
                     );
                     user = createdUser;
-                } else if (user.fullName !== claimedRegistration.ownerName) {
-                    user.fullName = claimedRegistration.ownerName;
+                } else if (user.fullName !== (claimedRegistration.registrantName || claimedRegistration.ownerName)) {
+                    user.fullName = claimedRegistration.registrantName || claimedRegistration.ownerName;
                     await user.save({ session: mongoSession });
                 }
 
-                ownerName = user.fullName;
+                const registrant = user;
 
                 const [organisation] = await this.organisationModel.create(
                     [{
                         name: claimedRegistration.organisationName,
-                        createdBy: user._id,
+                        createdBy: registrant._id,
+                        ownerUserId: claimedRegistration.registrantIsOwner ? registrant._id : null,
+                        status: claimedRegistration.registrantIsOwner ? 'ACTIVE' : 'PENDING_OWNER',
                     }],
                     { session: mongoSession },
                 );
 
-                await this.membershipModel.create(
-                    [{
-                        userId: user._id,
-                        organisationId: organisation._id,
-                        role: MembershipRole.OWNER,
-                        status: MembershipStatus.ACTIVE,
-                    }],
-                    { session: mongoSession },
-                );
+                if (claimedRegistration.registrantIsOwner) {
+                    await this.membershipModel.create([{ userId: registrant._id, organisationId: organisation._id, role: MembershipRole.OWNER, status: MembershipStatus.ACTIVE }], { session: mongoSession });
+                    ownerName = registrant.fullName;
+                } else {
+                    const tokenHash = createHash('sha256').update(invitationToken!).digest('hex');
+                    await this.ownerInvitationModel.create([{ organisationId: organisation._id, createdBy: registrant._id, tokenHash, status: OwnerInvitationStatus.PENDING, expiresAt: new Date(Date.now() + 48 * 60 * 60 * 1000) }], { session: mongoSession });
+                }
 
                 await this.registrationSessionModel.deleteOne({
                     _id: claimedRegistration._id,
@@ -502,8 +584,8 @@ export class OrganisationRegistrationService {
                     '*WhatsApp:* +' + phoneNumber,
                     '*Role:* Owner',
                     '',
-                    'Your organisation has been created and your owner account is ready.',
-                    'You can now invite your team to WorkLog.',
+                    claimedRegistration.registrantIsOwner ? 'Your organisation has been created and your owner account is ready.' : 'Your organisation is waiting for its owner to accept the invitation.',
+                    ...(claimedRegistration.registrantIsOwner ? ['You can now invite your team to WorkLog.'] : [`Share this owner invitation link (expires in 48 hours): https://wa.me/${process.env.WHATSAPP_BOT_PHONE_NUMBER ?? ''}?text=owner_accept_${invitationToken}`]),
                 ].join('\n'),
                 buttons: [{ id: 'main_menu', label: 'Main menu' }],
             };
