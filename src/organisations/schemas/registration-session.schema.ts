@@ -5,7 +5,9 @@ export type RegistrationSessionDocument = HydratedDocument<RegistrationSession>;
 
 export enum RegistrationStep {
     AWAITING_ORGANISATION_NAME = 'AWAITING_ORGANISATION_NAME',
+    AWAITING_OWNER_STATUS = 'AWAITING_OWNER_STATUS',
     AWAITING_OWNER_NAME = 'AWAITING_OWNER_NAME',
+    AWAITING_REGISTRANT_NAME = 'AWAITING_REGISTRANT_NAME',
     AWAITING_CONFIRMATION = 'AWAITING_CONFIRMATION',
     AWAITING_EDIT_FIELD = 'AWAITING_EDIT_FIELD',
     AWAITING_EDIT_ORGANISATION_NAME = 'AWAITING_EDIT_ORGANISATION_NAME',
@@ -26,6 +28,12 @@ export class RegistrationSession {
 
     @Prop({ type: String, default: '' })
     ownerName: string;
+
+    @Prop({ type: String, default: '' })
+    registrantName: string;
+
+    @Prop({ type: Boolean, default: null })
+    registrantIsOwner: boolean | null;
 
     @Prop({ type: String, default: null })
     flowToken: string | null;
