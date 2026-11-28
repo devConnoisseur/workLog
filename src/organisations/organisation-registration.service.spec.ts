@@ -260,6 +260,36 @@ describe('OrganisationRegistrationService', () => {
         expect(registrationSessionModel.deleteOne).toHaveBeenCalled();
     });
 
+    it('creates a pending-owner organisation and an expiring invitation when registrant is not the owner', async () => {
+        const registration = {
+            _id: 'registration-id',
+            step: RegistrationStep.AWAITING_CONFIRMATION,
+            organisationName: 'Acme Limited',
+            ownerName: '',
+            registrantName: 'Office Manager',
+            registrantIsOwner: false,
+            expiresAt: new Date(Date.now() + 60_000),
+        };
+        registrationSessionModel.findOneAndUpdate.mockReturnValue(query({ ...registration, step: RegistrationStep.CREATING }));
+        userModel.create.mockResolvedValue([{ _id: 'registrant-id', phoneNumber: '2349000000000', fullName: 'Office Manager' }]);
+        organisationModel.create.mockResolvedValue([{ _id: 'organisation-id', name: 'Acme Limited' }]);
+        process.env.WHATSAPP_BOT_PHONE_NUMBER = '2348000000000';
+
+        const response = await service.handleMessage('2349000000000', 'confirm_registration');
+
+        expect(organisationModel.create).toHaveBeenCalledWith(
+            [expect.objectContaining({ ownerUserId: null, status: 'PENDING_OWNER', createdBy: 'registrant-id' })],
+            expect.any(Object),
+        );
+        expect(ownerInvitationModel.create).toHaveBeenCalledWith(
+            [expect.objectContaining({ organisationId: 'organisation-id', createdBy: 'registrant-id', status: 'PENDING', expiresAt: expect.any(Date), tokenHash: expect.any(String) })],
+            expect.any(Object),
+        );
+        expect(membershipModel.create).not.toHaveBeenCalled();
+        expect(response?.text).toContain('waiting for its owner');
+        expect(response?.text).toContain('owner_accept_');
+    });
+
     it('does not overwrite an existing user name when registering another organisation', async () => {
         const registration = {
             _id: 'registration-id',
