@@ -16,6 +16,7 @@ describe('OrganisationRegistrationService', () => {
     let organisationModel: Record<string, ReturnType<typeof vi.fn>>;
     let membershipModel: Record<string, ReturnType<typeof vi.fn>>;
     let registrationSessionModel: Record<string, ReturnType<typeof vi.fn>>;
+    let ownerInvitationModel: Record<string, ReturnType<typeof vi.fn>>;
     let connection: { startSession: ReturnType<typeof vi.fn> };
 
     beforeEach(() => {
@@ -27,6 +28,7 @@ describe('OrganisationRegistrationService', () => {
         };
         organisationModel = { create: vi.fn() };
         membershipModel = { create: vi.fn() };
+        ownerInvitationModel = { findOne: vi.fn().mockReturnValue(query(null)), create: vi.fn() };
         registrationSessionModel = {
             findOneAndUpdate: vi.fn().mockReturnValue(query(null)),
             findOne: vi.fn().mockReturnValue(query(null)),
@@ -45,6 +47,7 @@ describe('OrganisationRegistrationService', () => {
             organisationModel as unknown as Model<Organisation>,
             membershipModel as unknown as Model<Membership>,
             registrationSessionModel as unknown as Model<RegistrationSession>,
+            ownerInvitationModel as unknown as Model<any>,
             connection as unknown as Connection,
         );
     });
