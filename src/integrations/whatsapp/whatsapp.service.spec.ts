@@ -119,6 +119,53 @@ describe('WhatsappWebhookService', () => {
         ]);
     });
 
+
+    it('passes the Register button into the registration workflow', async () => {
+        registrationService.handleMessage.mockResolvedValue({
+            text: 'What is the full name of your company or organisation?',
+            buttons: [{ id: 'cancel_registration', label: 'Cancel' }],
+        });
+
+        const payload: WhatsAppWebhookPayload = {
+            object: 'whatsapp_business_account',
+            entry: [{
+                id: 'account-id',
+                changes: [{
+                    field: 'messages',
+                    value: {
+                        metadata: {
+                            display_phone_number: '15550000000',
+                            phone_number_id: 'phone-id',
+                        },
+                        messages: [{
+                            from: '2349000000000',
+                            id: 'message-id',
+                            timestamp: '1',
+                            type: 'interactive',
+                            interactive: {
+                                type: 'button_reply',
+                                button_reply: {
+                                    id: 'register_organisation',
+                                    title: 'Register',
+                                },
+                            },
+                        }],
+                    },
+                }],
+            }],
+        };
+
+        await service.handleWebhook(payload);
+
+        expect(registrationService.handleMessage).toHaveBeenCalledWith(
+            '2349000000000',
+            'register_organisation',
+        );
+        expect(httpService.post).toHaveBeenCalledOnce();
+        expect(httpService.post.mock.calls[0][1].interactive.body.text)
+            .toContain('full name of your company');
+    });
+
     it('ignores delivery status notifications', async () => {
         const payload: WhatsAppWebhookPayload = {
             object: 'whatsapp_business_account',
