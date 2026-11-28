@@ -108,6 +108,10 @@ export class OrganisationRegistrationService {
             };
         }
 
+        if (this.isGreeting(input) || input.startsWith('/')) {
+            return this.currentStepResponse(registration);
+        }
+
         switch (registration.step) {
             case RegistrationStep.AWAITING_ORGANISATION_NAME:
                 return this.saveOrganisationName(registration, phoneNumber, input);
@@ -132,6 +136,31 @@ export class OrganisationRegistrationService {
 
             default:
                 return null;
+        }
+    }
+
+    private isGreeting(input: string): boolean {
+        return /^(hi|hello|hey|hiya|good morning|good afternoon|good evening)[!.?]*$/iu.test(input.trim());
+    }
+
+    private currentStepResponse(registration: RegistrationSessionDocument): BotResponseInterface {
+        switch (registration.step) {
+            case RegistrationStep.AWAITING_ORGANISATION_NAME:
+                return this.askForOrganisationName();
+            case RegistrationStep.AWAITING_OWNER_NAME:
+                return this.askForOwnerName();
+            case RegistrationStep.AWAITING_CONFIRMATION:
+                return this.confirmationResponse(registration.organisationName, registration.ownerName);
+            case RegistrationStep.AWAITING_EDIT_FIELD:
+                return this.editOptionsResponse();
+            case RegistrationStep.AWAITING_EDIT_ORGANISATION_NAME:
+                return this.askForOrganisationName(true);
+            case RegistrationStep.AWAITING_EDIT_OWNER_NAME:
+                return this.askForOwnerName(true);
+            case RegistrationStep.CREATING:
+                return this.processingResponse();
+            default:
+                return { text: 'Please follow the current registration step, or send /cancel to stop.' };
         }
     }
 
