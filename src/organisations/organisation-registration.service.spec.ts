@@ -19,6 +19,7 @@ describe('OrganisationRegistrationService', () => {
     let connection: { startSession: ReturnType<typeof vi.fn> };
 
     beforeEach(() => {
+        process.env.WHATSAPP_REGISTRATION_FLOW_ID = 'test-flow-id';
         userModel = {
             findOne: vi.fn().mockReturnValue(query(null)),
             create: vi.fn(),
@@ -50,7 +51,7 @@ describe('OrganisationRegistrationService', () => {
     it('starts a registration session', async () => {
         const response = await service.handleMessage('2349000000000', 'register_organisation');
 
-        expect(response?.text).toContain('full name of your company');
+        expect(response?.text).toContain('Complete the form below');
         expect(registrationSessionModel.findOneAndUpdate).toHaveBeenCalledWith(
             { phoneNumber: '2349000000000' },
             expect.objectContaining({
