@@ -21,13 +21,13 @@ export class RegistrationSession {
     @Prop({ type: String, required: true, enum: Object.values(RegistrationStep) })
     step: RegistrationStep;
 
-    @Prop({ required: true, default: '' })
+    @Prop({ type: String, default: '' })
     organisationName: string;
 
-    @Prop({ required: true, default: '' })
+    @Prop({ type: String, default: '' })
     ownerName: string;
 
-    @Prop({ required: true, default: null })
+    @Prop({ type: String, default: null })
     flowToken: string | null;
 
     @Prop({ required: true })
