@@ -220,6 +220,29 @@ describe('WhatsappWebhookService', () => {
             .toContain('confirm your organisation details');
     });
 
+
+    it('sends registration Flows in draft mode by default', async () => {
+        await service.sendMessage(
+            '2349000000000',
+            {
+                text: 'Complete the registration form.',
+                flow: {
+                    id: '1875400836809791',
+                    token: 'flow-token-test',
+                    cta: 'Register organisation',
+                },
+            },
+            'phone-id',
+        );
+
+        const body = httpService.post.mock.calls[0][1];
+        expect(body.type).toBe('interactive');
+        expect(body.interactive.type).toBe('flow');
+        expect(body.interactive.action.parameters.mode).toBe('draft');
+        expect(body.interactive.action.parameters.flow_id).toBe('1875400836809791');
+        expect(body.interactive.action.parameters.flow_token).toBe('flow-token-test');
+    });
+
     it('ignores delivery status notifications', async () => {
         const payload: WhatsAppWebhookPayload = {
             object: 'whatsapp_business_account',
