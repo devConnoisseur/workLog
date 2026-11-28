@@ -24,6 +24,7 @@ export interface WhatsAppWebhookPayload {
                             id: string;
                             title: string;
                         };
+                        nfm_reply?: { name?: string; body?: string; response_json?: string; flow_token?: string };
                         list_reply?: {
                             id: string;
                             title: string;
