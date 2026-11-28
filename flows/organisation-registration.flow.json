@@ -18,35 +18,29 @@
             "text": "Enter your organisation name and your full name. Your WhatsApp number will be linked to your WorkLog owner account."
           },
           {
-            "type": "Form",
-            "name": "registration_form",
-            "children": [
-              {
-                "type": "TextInput",
-                "name": "organisation_name",
-                "label": "Organisation name",
-                "input-type": "text",
-                "required": true
-              },
-              {
-                "type": "TextInput",
-                "name": "owner_name",
-                "label": "Your full name",
-                "input-type": "text",
-                "required": true
-              },
-              {
-                "type": "Footer",
-                "label": "Continue",
-                "on-click-action": {
-                  "name": "complete",
-                  "payload": {
-                    "organisation_name": "${form.organisation_name}",
-                    "owner_name": "${form.owner_name}"
-                  }
-                }
+            "type": "TextInput",
+            "name": "organisation_name",
+            "label": "Organisation name",
+            "input-type": "text",
+            "required": true
+          },
+          {
+            "type": "TextInput",
+            "name": "owner_name",
+            "label": "Your full name",
+            "input-type": "text",
+            "required": true
+          },
+          {
+            "type": "Footer",
+            "label": "Continue",
+            "on-click-action": {
+              "name": "complete",
+              "payload": {
+                "organisation_name": "${form.organisation_name}",
+                "owner_name": "${form.owner_name}"
               }
-            ]
+            }
           }
         ]
       }
