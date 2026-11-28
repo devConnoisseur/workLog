@@ -5,7 +5,7 @@ import type { ClientSession, Connection, Model } from 'mongoose';
 
 import type { BotResponseInterface } from '../messaging/interfaces/bot-response.interface.js';
 import { User } from './schemas/user.schema.js';
-import { Organisation } from './schemas/organisation.schema.js';
+import { Organisation, OrganisationStatus } from './schemas/organisation.schema.js';
 import { Membership, MembershipRole, MembershipStatus } from './schemas/membership.schema.js';
 import { OwnerInvitation, OwnerInvitationStatus } from './schemas/owner-invitation.schema.js';
 import {
@@ -342,7 +342,7 @@ export class OrganisationRegistrationService {
                 const organisation = await this.organisationModel.findById(pending.organisationId).session(mongoSession).exec();
                 if (!organisation || organisation.status !== 'PENDING_OWNER' || organisation.ownerUserId) throw new Error('Organisation is no longer awaiting an owner');
                 organisation.ownerUserId = owner._id;
-                organisation.status = 'ACTIVE' as any;
+                organisation.status = OrganisationStatus.ACTIVE;
                 await organisation.save({ session: mongoSession });
                 await this.membershipModel.create([{ userId: owner._id, organisationId: organisation._id, role: MembershipRole.OWNER, status: MembershipStatus.ACTIVE }], { session: mongoSession });
                 pending.ownerName = ownerName;
@@ -544,9 +544,6 @@ export class OrganisationRegistrationService {
                         { session: mongoSession },
                     );
                     user = createdUser;
-                } else if (user.fullName !== (claimedRegistration.registrantName || claimedRegistration.ownerName)) {
-                    user.fullName = claimedRegistration.registrantName || claimedRegistration.ownerName;
-                    await user.save({ session: mongoSession });
                 }
 
                 const registrant = user;
@@ -556,7 +553,7 @@ export class OrganisationRegistrationService {
                         name: claimedRegistration.organisationName,
                         createdBy: registrant._id,
                         ownerUserId: claimedRegistration.registrantIsOwner ? registrant._id : null,
-                        status: claimedRegistration.registrantIsOwner ? 'ACTIVE' : 'PENDING_OWNER',
+                        status: claimedRegistration.registrantIsOwner ? OrganisationStatus.ACTIVE : OrganisationStatus.PENDING_OWNER,
                     }],
                     { session: mongoSession },
                 );
@@ -577,15 +574,15 @@ export class OrganisationRegistrationService {
 
             return {
                 text: [
-                    '🎉 *Your WorkLog organisation is ready!*',
+                    claimedRegistration.registrantIsOwner ? '🎉 *Your WorkLog organisation is ready!*' : '🏢 *Your organisation has been registered!*',
                     '',
                     '*Organisation:* ' + claimedRegistration.organisationName,
                     '*Owner:* ' + ownerName,
                     '*WhatsApp:* +' + phoneNumber,
-                    '*Role:* Owner',
+                    claimedRegistration.registrantIsOwner ? '*Your role:* OWNER' : '*Your role:* Registration contact (no owner access yet)',
                     '',
                     claimedRegistration.registrantIsOwner ? 'Your organisation has been created and your owner account is ready.' : 'Your organisation is waiting for its owner to accept the invitation.',
-                    ...(claimedRegistration.registrantIsOwner ? ['You can now invite your team to WorkLog.'] : [`Share this owner invitation link (expires in 48 hours): https://wa.me/${process.env.WHATSAPP_BOT_PHONE_NUMBER ?? ''}?text=owner_accept_${invitationToken}`]),
+                    ...(claimedRegistration.registrantIsOwner ? ['You can now invite your team to WorkLog.'] : [process.env.WHATSAPP_BOT_PHONE_NUMBER ? `Share this owner invitation link (expires in 48 hours): https://wa.me/${process.env.WHATSAPP_BOT_PHONE_NUMBER}?text=owner_accept_${invitationToken}` : `Owner invitation created. Configure WHATSAPP_BOT_PHONE_NUMBER to generate a shareable WhatsApp link. Invitation code: ${invitationToken}`]),
                 ].join('\n'),
                 buttons: [{ id: 'main_menu', label: 'Main menu' }],
             };
