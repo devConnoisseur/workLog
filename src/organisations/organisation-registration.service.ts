@@ -139,10 +139,15 @@ export class OrganisationRegistrationService {
         const current = await this.registrationSessionModel.findOne({ phoneNumber }).exec();
         if (current?.step === RegistrationStep.CREATING && current.expiresAt.getTime() > Date.now()) return this.processingResponse();
 
+        const flowMode = process.env.WHATSAPP_REGISTRATION_FLOW_MODE ?? 'draft';
+        const useFlow = flowMode !== 'chat';
         const flowId = process.env.WHATSAPP_REGISTRATION_FLOW_ID;
-        if (!flowId) return { text: 'Organisation registration form is not configured yet. Please contact WorkLog support.' };
 
-        const flowToken = randomBytes(24).toString('hex');
+        if (useFlow && !flowId) {
+            return { text: 'Organisation registration is not configured yet. Please contact WorkLog support.' };
+        }
+
+        const flowToken = useFlow ? randomBytes(24).toString('hex') : null;
         await this.registrationSessionModel.findOneAndUpdate(
             { phoneNumber },
             { $set: {
@@ -155,9 +160,13 @@ export class OrganisationRegistrationService {
             { upsert: true, new: true, setDefaultsOnInsert: true },
         ).exec();
 
+        if (!useFlow) {
+            return this.askForOrganisationName();
+        }
+
         return {
             text: '🏢 Complete the form below to register your organisation.',
-            flow: { id: flowId, token: flowToken, cta: 'Register organisation' },
+            flow: { id: flowId!, token: flowToken!, cta: 'Register organisation' },
         };
     }
 
