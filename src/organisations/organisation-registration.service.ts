@@ -6,7 +6,11 @@ import type { BotResponseInterface } from '../messaging/interfaces/bot-response.
 import { User } from './schemas/user.schema.js';
 import { Organisation } from './schemas/organisation.schema.js';
 import { Membership, MembershipRole, MembershipStatus } from './schemas/membership.schema.js';
-import { RegistrationSession, RegistrationStep } from './schemas/registration-session.schema.js';
+import {
+    RegistrationSession,
+    RegistrationStep,
+    type RegistrationSessionDocument,
+} from './schemas/registration-session.schema.js';
 
 const SESSION_DURATION_MS = 30 * 60 * 1000;
 const CREATING_SESSION_DURATION_MS = 5 * 60 * 1000;
@@ -116,7 +120,7 @@ export class OrganisationRegistrationService {
     }
 
     private async saveOrganisationName(
-        registration: RegistrationSession,
+        registration: RegistrationSessionDocument,
         input: string,
     ): Promise<BotResponseInterface> {
         const name = this.normaliseName(input);
@@ -144,7 +148,7 @@ export class OrganisationRegistrationService {
     }
 
     private async saveOwnerName(
-        registration: RegistrationSession,
+        registration: RegistrationSessionDocument,
         input: string,
     ): Promise<BotResponseInterface> {
         const name = this.normaliseName(input);
