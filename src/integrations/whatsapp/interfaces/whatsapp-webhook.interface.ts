@@ -1,0 +1,48 @@
+
+export interface WhatsAppWebhookPayload {
+    object: string;
+
+    entry: {
+        id: string;
+
+        changes: {
+            field: string;
+
+            value: {
+                messaging_product: string;
+
+                metadata: {
+                    display_phone_number: string;
+                    phone_number_id: string;
+                };
+
+                messages?: {
+                    from: string;
+                    id: string;
+                    timestamp: string;
+                    type: string;
+
+                    text?: {
+                        body: string;
+                    };
+
+                    interactive?: {
+                        type: string;
+
+                        button_reply?: {
+                            id: string;
+                            title: string;
+                        };
+                    };
+                }[];
+
+                statuses?: {
+                    id: string;
+                    status: string;
+                    timestamp: string;
+                    recipient_id: string;
+                }[];
+            };
+        }[];
+    }[];
+}
