@@ -1,87 +1,92 @@
-
 import { Injectable } from '@nestjs/common';
-import { BotResponseInterface } from './interfaces/bot-response.interface.js';
+import type { BotResponseInterface } from './interfaces/bot-response.interface.js';
 
 @Injectable()
 export class MessagingService {
-
     processMessage(message: string): BotResponseInterface | null {
-
-        // Normalise incoming text or button ID.
         const command = message.trim().toLowerCase();
 
-        // Main welcome screen.
-        if (command === '/start') {
-            return {
-                text: [
-                    '👋 *Welcome to WorkLog!*',
-                    '',
-                    'Your workplace assistant.',
-                    '',
-                    'What would you like to do?'
-                ].join('\n'),
-
-                buttons: [
-                    {
-                        id: 'register_organisation',
-                        label: 'Register'
-                    },
-                    {
-                        id: 'join_organisation',
-                        label: 'Join'
-                    },
-                    {
-                        id: 'help',
-                        label: 'Help'
-                    }
-                ]
-            };
+        switch (command) {
+            case '/start':
+            case 'start':
+            case 'main_menu':
+                return this.startResponse();
+            case '/register':
+            case 'register':
+            case 'register_organisation':
+                return this.registerResponse();
+            case '/join':
+            case 'join':
+            case 'join_organisation':
+                return this.joinResponse();
+            case '/help':
+            case 'help':
+                return this.helpResponse();
+            default:
+                return null;
         }
+    }
 
-        // Registration selection.
-        if (command === 'register_organisation') {
-            return {
-                text: [
-                    '🏢 *Register an organisation*',
-                    '',
-                    'Organisation registration is coming soon.',
-                    '',
-                    'You will be able to create your organisation and invite your team here.'
-                ].join('\n')
-            };
-        }
+    private startResponse(): BotResponseInterface {
+        return {
+            text: [
+                '👋 *Welcome to WorkLog!*',
+                '',
+                'Your workplace assistant.',
+                '',
+                'Manage work activities and stay connected with your organisation.',
+                '',
+                'Choose an option to continue.',
+            ].join('\n'),
+            buttons: [
+                { id: 'register_organisation', label: 'Register' },
+                { id: 'join_organisation', label: 'Join' },
+                { id: 'help', label: 'Help' },
+            ],
+        };
+    }
 
-        // Join organisation selection.
-        if (command === 'join_organisation') {
-            return {
-                text: [
-                    '👥 *Join an organisation*',
-                    '',
-                    'To join an organisation, you will need an invitation from its administrator.',
-                    '',
-                    'Organisation joining will be available soon.'
-                ].join('\n')
-            };
-        }
+    private registerResponse(): BotResponseInterface {
+        return {
+            text: [
+                '🏢 *Register an organisation*',
+                '',
+                'Create a WorkLog workspace for your company. The person who registers it becomes its owner and can invite the team.',
+                '',
+                'Organisation registration will be available here soon.',
+            ].join('\n'),
+            buttons: [{ id: 'main_menu', label: 'Main menu' }],
+        };
+    }
 
-        // Help selection.
-        if (command === 'help' || command === '/help') {
-            return {
-                text: [
-                    '📖 *WorkLog Help*',
-                    '',
-                    'WorkLog helps organisations manage tasks and record daily activities.',
-                    '',
-                    '*Available commands:*',
-                    '/start - Open the main menu',
-                    '/help - Get help',
-                    '',
-                    'More features coming soon!'
-                ].join('\n')
-            };
-        }
+    private joinResponse(): BotResponseInterface {
+        return {
+            text: [
+                '👥 *Join an organisation*',
+                '',
+                'Use the WhatsApp number linked to your WorkLog account to access your organisations.',
+                '',
+                'If your account belongs to more than one organisation, you will be able to choose which one to open.',
+                '',
+                'If you do not have access yet, ask an organisation administrator to invite you.',
+            ].join('\n'),
+            buttons: [{ id: 'main_menu', label: 'Main menu' }],
+        };
+    }
 
-        // Ignore unknown messages.
-        return null;
+    private helpResponse(): BotResponseInterface {
+        return {
+            text: [
+                '📖 *WorkLog Help*',
+                '',
+                'WorkLog helps teams manage work activities and stay connected.',
+                '',
+                '*Register* — create a new organisation.',
+                '*Join* — access the organisations linked to your WorkLog account.',
+                '',
+                'Send /start at any time to return to the main menu.',
+            ].join('\n'),
+            buttons: [{ id: 'main_menu', label: 'Main menu' }],
+        };
     }
 }
