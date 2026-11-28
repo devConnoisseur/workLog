@@ -27,6 +27,9 @@ export class RegistrationSession {
     @Prop({ required: true, default: '' })
     ownerName: string;
 
+    @Prop({ required: true, default: null })
+    flowToken: string | null;
+
     @Prop({ required: true })
     expiresAt: Date;
 }
