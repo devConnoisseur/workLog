@@ -23,12 +23,8 @@ describe('OrganisationRegistrationService', () => {
             findOne: vi.fn().mockReturnValue(query(null)),
             create: vi.fn(),
         };
-        organisationModel = {
-            create: vi.fn(),
-        };
-        membershipModel = {
-            create: vi.fn(),
-        };
+        organisationModel = { create: vi.fn() };
+        membershipModel = { create: vi.fn() };
         registrationSessionModel = {
             findOneAndUpdate: vi.fn().mockReturnValue(query(null)),
             findOne: vi.fn().mockReturnValue(query(null)),
@@ -51,7 +47,7 @@ describe('OrganisationRegistrationService', () => {
         );
     });
 
-    it('starts organisation registration', async () => {
+    it('starts a registration session', async () => {
         const response = await service.handleMessage('2349000000000', 'register_organisation');
 
         expect(response?.text).toContain('full name of your company');
@@ -66,7 +62,7 @@ describe('OrganisationRegistrationService', () => {
         );
     });
 
-    it('collects and validates the organisation name', async () => {
+    it('validates and saves a new organisation name, then asks for the owner name', async () => {
         const registration = {
             step: RegistrationStep.AWAITING_ORGANISATION_NAME,
             organisationName: '',
@@ -86,7 +82,7 @@ describe('OrganisationRegistrationService', () => {
         expect(registration.save).toHaveBeenCalledOnce();
     });
 
-    it('collects the owner name and asks for confirmation', async () => {
+    it('saves the owner name and presents confirmation', async () => {
         const registration = {
             step: RegistrationStep.AWAITING_OWNER_NAME,
             organisationName: 'Acme Limited',
@@ -103,12 +99,51 @@ describe('OrganisationRegistrationService', () => {
         expect(response?.text).toContain('Acme Limited');
         expect(response?.buttons?.map((button) => button.id)).toEqual([
             'confirm_registration',
-            'edit_organisation_name',
+            'edit_registration_details',
             'cancel_registration',
         ]);
     });
 
-    it('creates the user, organisation and owner membership in one transaction', async () => {
+    it('reuses an existing user and their saved name when starting another organisation', async () => {
+        const registration = {
+            step: RegistrationStep.AWAITING_ORGANISATION_NAME,
+            organisationName: '',
+            ownerName: '',
+            expiresAt: new Date(Date.now() + 60_000),
+            save: vi.fn(),
+        };
+        registrationSessionModel.findOne.mockReturnValue(query(registration));
+        userModel.findOne.mockReturnValue(query({
+            _id: 'user-id',
+            phoneNumber: '2349000000000',
+            fullName: 'Existing Name',
+        }));
+
+        const response = await service.handleMessage('2349000000000', 'Second Company');
+
+        expect(registration.ownerName).toBe('Existing Name');
+        expect(registration.step).toBe(RegistrationStep.AWAITING_CONFIRMATION);
+        expect(response?.text).toContain('Existing Name');
+        expect(userModel.create).not.toHaveBeenCalled();
+    });
+
+    it('allows the user to choose which registration detail to edit', async () => {
+        registrationSessionModel.updateOne.mockReturnValue(query({ modifiedCount: 1 }));
+
+        const response = await service.handleMessage('2349000000000', 'edit_registration_details');
+
+        expect(response?.buttons?.map((button) => button.id)).toEqual([
+            'edit_organisation_name',
+            'edit_owner_name',
+            'back_to_confirmation',
+        ]);
+        expect(registrationSessionModel.updateOne).toHaveBeenCalledWith(
+            { phoneNumber: '2349000000000', step: RegistrationStep.AWAITING_CONFIRMATION },
+            { $set: { step: RegistrationStep.AWAITING_EDIT_FIELD, expiresAt: expect.any(Date) } },
+        );
+    });
+
+    it('creates user, organisation and owner membership in one transaction', async () => {
         const registration = {
             _id: 'registration-id',
             step: RegistrationStep.AWAITING_CONFIRMATION,
@@ -148,6 +183,50 @@ describe('OrganisationRegistrationService', () => {
         expect(registrationSessionModel.deleteOne).toHaveBeenCalled();
     });
 
+    it('does not overwrite an existing user name when registering another organisation', async () => {
+        const registration = {
+            _id: 'registration-id',
+            step: RegistrationStep.AWAITING_CONFIRMATION,
+            organisationName: 'Second Company',
+            ownerName: 'Existing Name',
+            expiresAt: new Date(Date.now() + 60_000),
+        };
+        const claimed = { ...registration, step: RegistrationStep.CREATING };
+        registrationSessionModel.findOne.mockReturnValue(query(registration));
+        registrationSessionModel.findOneAndUpdate.mockReturnValue(query(claimed));
+
+        const existingUser = {
+            _id: 'user-id',
+            phoneNumber: '2349000000000',
+            fullName: 'Existing Name',
+            save: vi.fn(),
+        };
+        userModel.findOne.mockReturnValue(query(existingUser));
+        organisationModel.create.mockResolvedValue([{ _id: 'org-2', name: 'Second Company' }]);
+
+        const response = await service.handleMessage('2349000000000', 'confirm_registration');
+
+        expect(userModel.create).not.toHaveBeenCalled();
+        expect(existingUser.save).not.toHaveBeenCalled();
+        expect(membershipModel.create).toHaveBeenCalledWith(
+            [expect.objectContaining({ userId: 'user-id', role: MembershipRole.OWNER })],
+            expect.any(Object),
+        );
+        expect(response?.text).toContain('Second Company');
+    });
+
+    it('does not cancel a registration while creation is in progress', async () => {
+        registrationSessionModel.findOne.mockReturnValue(query({
+            step: RegistrationStep.CREATING,
+            expiresAt: new Date(Date.now() + 60_000),
+        }));
+
+        const response = await service.handleMessage('2349000000000', 'cancel_registration');
+
+        expect(response?.text).toContain('being processed');
+        expect(registrationSessionModel.deleteOne).not.toHaveBeenCalled();
+    });
+
     it('cancels an active registration', async () => {
         const response = await service.handleMessage('2349000000000', 'cancel_registration');
 
@@ -160,5 +239,17 @@ describe('OrganisationRegistrationService', () => {
 
         expect(response?.text).toContain('could not identify');
         expect(registrationSessionModel.findOneAndUpdate).not.toHaveBeenCalled();
+    });
+
+    it('does not clear a registration while its creation is in progress on /start', async () => {
+        registrationSessionModel.findOne.mockReturnValue(query({
+            step: RegistrationStep.CREATING,
+            expiresAt: new Date(Date.now() + 60_000),
+        }));
+
+        const response = await service.handleMessage('2349000000000', '/start');
+
+        expect(response?.text).toContain('being processed');
+        expect(registrationSessionModel.deleteOne).not.toHaveBeenCalled();
     });
 });
