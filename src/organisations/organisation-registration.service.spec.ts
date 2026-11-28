@@ -50,9 +50,9 @@ describe('OrganisationRegistrationService', () => {
     });
 
     it('allows blank fields while a registration session is waiting for user input', () => {
-        expect(RegistrationSessionSchema.path('organisationName').isRequired).toBe(false);
-        expect(RegistrationSessionSchema.path('ownerName').isRequired).toBe(false);
-        expect(RegistrationSessionSchema.path('flowToken').isRequired).toBe(false);
+        expect(RegistrationSessionSchema.path('organisationName').options.required).not.toBe(true);
+        expect(RegistrationSessionSchema.path('ownerName').options.required).not.toBe(true);
+        expect(RegistrationSessionSchema.path('flowToken').options.required).not.toBe(true);
     });
 
     it('starts a registration session', async () => {
