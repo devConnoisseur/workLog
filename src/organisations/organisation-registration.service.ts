@@ -323,11 +323,12 @@ export class OrganisationRegistrationService {
         const match = /^owner_accept_([a-f0-9]{48,128})$/i.exec(command);
         if (match) {
             const tokenHash = createHash('sha256').update(match[1]).digest('hex');
-            const invitation = await this.ownerInvitationModel.findOne({ tokenHash, status: OwnerInvitationStatus.PENDING, expiresAt: { $gt: new Date() } }).exec();
-            if (!invitation) return { text: 'This owner invitation is invalid or has expired. Ask the person who registered the organisation to send a new invitation.' };
-            invitation.status = OwnerInvitationStatus.AWAITING_OWNER_NAME;
-            invitation.acceptedByPhone = phoneNumber;
-            await invitation.save();
+            const invitation = await this.ownerInvitationModel.findOneAndUpdate(
+                { tokenHash, status: OwnerInvitationStatus.PENDING, expiresAt: { $gt: new Date() } },
+                { $set: { status: OwnerInvitationStatus.AWAITING_OWNER_NAME, acceptedByPhone: phoneNumber } },
+                { new: true },
+            ).exec();
+            if (!invitation) return { text: 'This owner invitation is invalid, already used, or has expired. Ask the person who registered the organisation to send a new invitation.' };
             return { text: 'You are accepting the ownership invitation. What is your full name?' };
         }
         const pending = await this.ownerInvitationModel.findOne({ acceptedByPhone: phoneNumber, status: OwnerInvitationStatus.AWAITING_OWNER_NAME, expiresAt: { $gt: new Date() } }).exec();
