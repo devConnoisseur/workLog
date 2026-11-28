@@ -167,6 +167,59 @@ describe('WhatsappWebhookService', () => {
             .toContain('full name of your company');
     });
 
+
+    it('routes a submitted WhatsApp Flow form to registration service', async () => {
+        registrationService.handleFlowSubmission.mockResolvedValue({
+            text: 'Please confirm your organisation details.',
+            buttons: [{ id: 'confirm_registration', label: 'Confirm' }],
+        });
+        const payload: WhatsAppWebhookPayload = {
+            object: 'whatsapp_business_account',
+            entry: [{
+                id: 'account-id',
+                changes: [{
+                    field: 'messages',
+                    value: {
+                        metadata: { display_phone_number: '15550000000', phone_number_id: 'phone-id' },
+                        messages: [{
+                            from: '2349000000000',
+                            id: 'flow-reply-id',
+                            timestamp: '1',
+                            type: 'interactive',
+                            interactive: {
+                                type: 'nfm_reply',
+                                nfm_reply: {
+                                    name: 'flow',
+                                    body: 'Sent',
+                                    response_json: JSON.stringify({
+                                        flow_token: 'flow-token-test',
+                                        organisation_name: 'Acme Ltd',
+                                        owner_name: 'Alex Doe',
+                                    }),
+                                },
+                            },
+                        }],
+                    },
+                }],
+            }],
+        };
+
+        await service.handleWebhook(payload);
+
+        expect(registrationService.handleFlowSubmission).toHaveBeenCalledWith(
+            '2349000000000',
+            'flow-token-test',
+            {
+                flow_token: 'flow-token-test',
+                organisation_name: 'Acme Ltd',
+                owner_name: 'Alex Doe',
+            },
+        );
+        expect(httpService.post).toHaveBeenCalledOnce();
+        expect(httpService.post.mock.calls[0][1].interactive.body.text)
+            .toContain('confirm your organisation details');
+    });
+
     it('ignores delivery status notifications', async () => {
         const payload: WhatsAppWebhookPayload = {
             object: 'whatsapp_business_account',
