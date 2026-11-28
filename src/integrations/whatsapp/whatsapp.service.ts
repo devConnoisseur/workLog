@@ -87,6 +87,10 @@ export class WhatsappWebhookService {
                         name: 'flow',
                         parameters: {
                             flow_message_version: '3',
+                            mode: this.configService.get<'draft' | 'published'>(
+                                'WHATSAPP_REGISTRATION_FLOW_MODE',
+                                'draft',
+                            ),
                             flow_token: response.flow.token,
                             flow_id: response.flow.id,
                             flow_cta: response.flow.cta ?? 'Continue',
