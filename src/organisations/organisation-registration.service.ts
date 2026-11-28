@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import type { ClientSession, Connection, Model } from 'mongoose';
 
@@ -31,6 +32,34 @@ export class OrganisationRegistrationService {
         @InjectConnection()
         private readonly connection: Connection,
     ) {}
+
+    async handleFlowSubmission(phoneNumber: string, flowToken: string, payload: { organisation_name?: unknown; owner_name?: unknown }): Promise<BotResponseInterface> {
+        const registration = await this.registrationSessionModel.findOne({ phoneNumber }).exec();
+        if (!registration || registration.expiresAt.getTime() <= Date.now() || !registration.flowToken || !flowToken) {
+            return { text: 'This registration form has expired. Send /start and choose Register again.' };
+        }
+        const expected = Buffer.from(registration.flowToken);
+        const actual = Buffer.from(flowToken);
+        if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) {
+            return { text: 'This registration form is not valid for this session. Please start again with /start.' };
+        }
+        if (registration.step !== RegistrationStep.AWAITING_ORGANISATION_NAME) {
+            if (registration.step === RegistrationStep.AWAITING_CONFIRMATION) return this.confirmationResponse(registration.organisationName, registration.ownerName);
+            return this.processingResponse();
+        }
+        const organisationName = typeof payload.organisation_name === 'string' ? this.normaliseName(payload.organisation_name) : '';
+        const submittedOwnerName = typeof payload.owner_name === 'string' ? this.normaliseName(payload.owner_name) : '';
+        if (organisationName.length < 2 || organisationName.length > 100 || submittedOwnerName.length < 2 || submittedOwnerName.length > 80) {
+            return { text: 'Please complete both fields with valid information. Send /start and choose Register to try again.' };
+        }
+        const existingUser = await this.userModel.findOne({ phoneNumber }).exec();
+        registration.organisationName = organisationName;
+        registration.ownerName = existingUser?.fullName ?? submittedOwnerName;
+        registration.step = RegistrationStep.AWAITING_CONFIRMATION;
+        registration.expiresAt = this.sessionExpiry();
+        await registration.save();
+        return this.confirmationResponse(registration.organisationName, registration.ownerName);
+    }
 
     async handleMessage(phoneNumber: string, message: string): Promise<BotResponseInterface | null> {
         const input = message.trim();
@@ -108,33 +137,27 @@ export class OrganisationRegistrationService {
 
     private async startRegistration(phoneNumber: string): Promise<BotResponseInterface> {
         const current = await this.registrationSessionModel.findOne({ phoneNumber }).exec();
+        if (current?.step === RegistrationStep.CREATING && current.expiresAt.getTime() > Date.now()) return this.processingResponse();
 
-        if (current?.step === RegistrationStep.CREATING && current.expiresAt.getTime() > Date.now()) {
-            return this.processingResponse();
-        }
+        const flowId = process.env.WHATSAPP_REGISTRATION_FLOW_ID;
+        if (!flowId) return { text: 'Organisation registration form is not configured yet. Please contact WorkLog support.' };
 
+        const flowToken = randomBytes(24).toString('hex');
         await this.registrationSessionModel.findOneAndUpdate(
             { phoneNumber },
-            {
-                $set: {
-                    step: RegistrationStep.AWAITING_ORGANISATION_NAME,
-                    organisationName: '',
-                    ownerName: '',
-                    expiresAt: this.sessionExpiry(),
-                },
-            },
+            { $set: {
+                step: RegistrationStep.AWAITING_ORGANISATION_NAME,
+                organisationName: '',
+                ownerName: '',
+                flowToken,
+                expiresAt: this.sessionExpiry(),
+            } },
             { upsert: true, new: true, setDefaultsOnInsert: true },
         ).exec();
 
         return {
-            text: [
-                '🏢 *Let’s set up your organisation.*',
-                '',
-                'What is the full name of your company or organisation?',
-                '',
-                'You can send /cancel at any time to stop.',
-            ].join('\n'),
-            buttons: [{ id: 'cancel_registration', label: 'Cancel' }],
+            text: '🏢 Complete the form below to register your organisation.',
+            flow: { id: flowId, token: flowToken, cta: 'Register organisation' },
         };
     }
 
