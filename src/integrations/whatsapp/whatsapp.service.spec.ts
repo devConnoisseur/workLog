@@ -11,6 +11,7 @@ describe('WhatsappWebhookService', () => {
     let httpService: { post: ReturnType<typeof vi.fn> };
     let configService: { getOrThrow: ReturnType<typeof vi.fn>; get: ReturnType<typeof vi.fn> };
     let messagingService: MessagingService;
+    let registrationService: { handleMessage: ReturnType<typeof vi.fn> };
 
     beforeEach(() => {
         httpService = {
@@ -21,11 +22,15 @@ describe('WhatsappWebhookService', () => {
             get: vi.fn().mockReturnValue('v27.0'),
         };
         messagingService = new MessagingService();
+        registrationService = {
+            handleMessage: vi.fn().mockResolvedValue(null),
+        };
 
         service = new WhatsappWebhookService(
             httpService as unknown as HttpService,
             configService as unknown as ConfigService,
             messagingService,
+            registrationService as never,
         );
     });
 
