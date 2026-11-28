@@ -146,6 +146,43 @@ describe('OrganisationRegistrationService', () => {
         );
     });
 
+
+    it('saves an edited organisation name and returns to confirmation', async () => {
+        const registration = {
+            step: RegistrationStep.AWAITING_EDIT_ORGANISATION_NAME,
+            organisationName: 'Old Name',
+            ownerName: 'Alex Doe',
+            expiresAt: new Date(Date.now() + 60_000),
+            save: vi.fn(),
+        };
+        registrationSessionModel.findOne.mockReturnValue(query(registration));
+
+        const response = await service.handleMessage('2349000000000', 'New Company');
+
+        expect(registration.organisationName).toBe('New Company');
+        expect(registration.step).toBe(RegistrationStep.AWAITING_CONFIRMATION);
+        expect(response?.text).toContain('New Company');
+        expect(registration.save).toHaveBeenCalledOnce();
+    });
+
+    it('saves an edited owner name and returns to confirmation', async () => {
+        const registration = {
+            step: RegistrationStep.AWAITING_EDIT_OWNER_NAME,
+            organisationName: 'Acme Limited',
+            ownerName: 'Old Name',
+            expiresAt: new Date(Date.now() + 60_000),
+            save: vi.fn(),
+        };
+        registrationSessionModel.findOne.mockReturnValue(query(registration));
+
+        const response = await service.handleMessage('2349000000000', 'Alex Doe');
+
+        expect(registration.ownerName).toBe('Alex Doe');
+        expect(registration.step).toBe(RegistrationStep.AWAITING_CONFIRMATION);
+        expect(response?.text).toContain('Alex Doe');
+        expect(registration.save).toHaveBeenCalledOnce();
+    });
+
     it('creates user, organisation and owner membership in one transaction', async () => {
         const registration = {
             _id: 'registration-id',
