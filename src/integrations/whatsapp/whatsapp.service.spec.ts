@@ -19,7 +19,7 @@ describe('WhatsappWebhookService', () => {
         };
         configService = {
             getOrThrow: vi.fn().mockReturnValue('test-token'),
-            get: vi.fn().mockReturnValue('v27.0'),
+            get: vi.fn((key: string, defaultValue?: string) => key === 'WHATSAPP_API_VERSION' ? 'v27.0' : defaultValue),
         };
         messagingService = new MessagingService();
         registrationService = {
