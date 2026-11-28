@@ -1,0 +1,32 @@
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { HydratedDocument } from 'mongoose';
+
+export type RegistrationSessionDocument = HydratedDocument<RegistrationSession>;
+
+export enum RegistrationStep {
+    AWAITING_ORGANISATION_NAME = 'AWAITING_ORGANISATION_NAME',
+    AWAITING_OWNER_NAME = 'AWAITING_OWNER_NAME',
+    AWAITING_CONFIRMATION = 'AWAITING_CONFIRMATION',
+    CREATING = 'CREATING',
+}
+
+@Schema({ timestamps: true, collection: 'registration_sessions' })
+export class RegistrationSession {
+    @Prop({ required: true, unique: true, trim: true })
+    phoneNumber: string;
+
+    @Prop({ required: true, enum: RegistrationStep })
+    step: RegistrationStep;
+
+    @Prop({ required: true, default: '' })
+    organisationName: string;
+
+    @Prop({ required: true, default: '' })
+    ownerName: string;
+
+    @Prop({ required: true })
+    expiresAt: Date;
+}
+
+export const RegistrationSessionSchema = SchemaFactory.createForClass(RegistrationSession);
+RegistrationSessionSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
