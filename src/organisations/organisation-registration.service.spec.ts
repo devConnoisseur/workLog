@@ -1,5 +1,5 @@
 import { OrganisationRegistrationService } from './organisation-registration.service.js';
-import { RegistrationSession, RegistrationStep } from './schemas/registration-session.schema.js';
+import { RegistrationSession, RegistrationSessionSchema, RegistrationStep } from './schemas/registration-session.schema.js';
 import { Membership, MembershipRole, MembershipStatus } from './schemas/membership.schema.js';
 import { Organisation } from './schemas/organisation.schema.js';
 import { User } from './schemas/user.schema.js';
@@ -47,6 +47,12 @@ describe('OrganisationRegistrationService', () => {
             registrationSessionModel as unknown as Model<RegistrationSession>,
             connection as unknown as Connection,
         );
+    });
+
+    it('allows blank fields while a registration session is waiting for user input', () => {
+        expect(RegistrationSessionSchema.path('organisationName').isRequired).toBe(false);
+        expect(RegistrationSessionSchema.path('ownerName').isRequired).toBe(false);
+        expect(RegistrationSessionSchema.path('flowToken').isRequired).toBe(false);
     });
 
     it('starts a registration session', async () => {
