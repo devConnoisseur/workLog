@@ -28,6 +28,20 @@ export class WhatsappWebhookService {
                 if (!phoneNumberId) continue;
 
                 for (const message of change.value.messages ?? []) {
+                    if (message.interactive?.nfm_reply?.response_json && message.from) {
+                        let submitted: Record<string, unknown>;
+                        try {
+                            submitted = JSON.parse(message.interactive.nfm_reply.response_json);
+                        } catch {
+                            this.logger.warn('Ignoring WhatsApp Flow reply with invalid JSON');
+                            continue;
+                        }
+                        const flowToken = String(submitted.flow_token ?? message.interactive.nfm_reply.flow_token ?? '');
+                        const response = await this.registrationService.handleFlowSubmission(message.from, flowToken, submitted);
+                        await this.sendMessage(message.from, response, phoneNumberId);
+                        continue;
+                    }
+
                     const messageBody =
                         message.text?.body ??
                         message.interactive?.button_reply?.id ??
@@ -60,7 +74,29 @@ export class WhatsappWebhookService {
         const version = this.configService.get<string>('WHATSAPP_API_VERSION', 'v27.0');
         const url = `https://graph.facebook.com/${version}/${phoneNumberId}/messages`;
 
-        const payload = response.buttons?.length
+        const payload = response.flow
+            ? {
+                messaging_product: 'whatsapp',
+                recipient_type: 'individual',
+                to: recipient,
+                type: 'interactive',
+                interactive: {
+                    type: 'flow',
+                    body: { text: response.text },
+                    action: {
+                        name: 'flow',
+                        parameters: {
+                            flow_message_version: '3',
+                            flow_token: response.flow.token,
+                            flow_id: response.flow.id,
+                            flow_cta: response.flow.cta ?? 'Continue',
+                            flow_action: 'navigate',
+                            flow_action_payload: { screen: 'REGISTRATION' },
+                        },
+                    },
+                },
+            }
+            : response.buttons?.length
             ? {
                 messaging_product: 'whatsapp',
                 recipient_type: 'individual',
