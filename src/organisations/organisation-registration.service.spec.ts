@@ -92,7 +92,7 @@ describe('OrganisationRegistrationService', () => {
         );
     });
 
-    it('validates and saves a new organisation name, then asks for the owner name', async () => {
+    it('validates and saves a new organisation name, then asks who registered it', async () => {
         const registration = {
             step: RegistrationStep.AWAITING_ORGANISATION_NAME,
             organisationName: '',
@@ -107,7 +107,7 @@ describe('OrganisationRegistrationService', () => {
 
         const valid = await service.handleMessage('2349000000000', '  Acme   Limited  ');
         expect(registration.organisationName).toBe('Acme Limited');
-        expect(registration.step).toBe(RegistrationStep.AWAITING_OWNER_NAME);
+        expect(registration.step).toBe(RegistrationStep.AWAITING_REGISTRANT_NAME);
         expect(valid?.text).toContain('What is your full name?');
         expect(registration.save).not.toHaveBeenCalled();
         expect(registrationSessionModel.updateOne).toHaveBeenCalledWith(
@@ -115,7 +115,7 @@ describe('OrganisationRegistrationService', () => {
             {
                 $set: {
                     organisationName: 'Acme Limited',
-                    step: RegistrationStep.AWAITING_OWNER_NAME,
+                    step: RegistrationStep.AWAITING_REGISTRANT_NAME,
                     expiresAt: expect.any(Date),
                 },
             },
@@ -123,26 +123,20 @@ describe('OrganisationRegistrationService', () => {
         );
     });
 
-    it('saves the owner name and presents confirmation', async () => {
+    it('saves the registrant name and asks whether they are the owner', async () => {
         const registration = {
-            step: RegistrationStep.AWAITING_OWNER_NAME,
+            phoneNumber: '2349000000000',
+            step: RegistrationStep.AWAITING_REGISTRANT_NAME,
             organisationName: 'Acme Limited',
             ownerName: '',
+            registrantName: '',
             expiresAt: new Date(Date.now() + 60_000),
-            save: vi.fn(),
         };
         registrationSessionModel.findOne.mockReturnValue(query(registration));
-
         const response = await service.handleMessage('2349000000000', 'Alex Doe');
-
-        expect(registration.ownerName).toBe('Alex Doe');
-        expect(registration.step).toBe(RegistrationStep.AWAITING_CONFIRMATION);
-        expect(response?.text).toContain('Acme Limited');
-        expect(response?.buttons?.map((button) => button.id)).toEqual([
-            'confirm_registration',
-            'edit_registration_details',
-            'cancel_registration',
-        ]);
+        expect(registration.registrantName).toBe('Alex Doe');
+        expect(registration.step).toBe(RegistrationStep.AWAITING_OWNER_STATUS);
+        expect(response?.text).toContain('Are you the owner');
     });
 
     it('reuses an existing user and their saved name when starting another organisation', async () => {
@@ -162,9 +156,9 @@ describe('OrganisationRegistrationService', () => {
 
         const response = await service.handleMessage('2349000000000', 'Second Company');
 
-        expect(registration.ownerName).toBe('Existing Name');
-        expect(registration.step).toBe(RegistrationStep.AWAITING_CONFIRMATION);
-        expect(response?.text).toContain('Existing Name');
+        expect(registration.registrantName).toBe('Existing Name');
+        expect(registration.step).toBe(RegistrationStep.AWAITING_OWNER_STATUS);
+        expect(response?.text).toContain('Are you the owner');
         expect(userModel.create).not.toHaveBeenCalled();
     });
 
@@ -230,6 +224,8 @@ describe('OrganisationRegistrationService', () => {
             step: RegistrationStep.AWAITING_CONFIRMATION,
             organisationName: 'Acme Limited',
             ownerName: 'Alex Doe',
+            registrantName: 'Alex Doe',
+            registrantIsOwner: true,
             expiresAt: new Date(Date.now() + 60_000),
         };
         const claimed = { ...registration, step: RegistrationStep.CREATING };
@@ -270,6 +266,8 @@ describe('OrganisationRegistrationService', () => {
             step: RegistrationStep.AWAITING_CONFIRMATION,
             organisationName: 'Second Company',
             ownerName: 'Existing Name',
+            registrantName: 'Existing Name',
+            registrantIsOwner: true,
             expiresAt: new Date(Date.now() + 60_000),
         };
         const claimed = { ...registration, step: RegistrationStep.CREATING };
