@@ -182,7 +182,7 @@ export class OrganisationRegistrationService {
         const current = await this.registrationSessionModel.findOne({ phoneNumber }).exec();
         if (current?.step === RegistrationStep.CREATING && current.expiresAt.getTime() > Date.now()) return this.processingResponse();
 
-        const flowMode = process.env.WHATSAPP_REGISTRATION_FLOW_MODE ?? 'draft';
+        const flowMode = process.env.WHATSAPP_REGISTRATION_FLOW_MODE ?? 'chat';
         const useFlow = flowMode !== 'chat';
         const flowId = process.env.WHATSAPP_REGISTRATION_FLOW_ID;
 
