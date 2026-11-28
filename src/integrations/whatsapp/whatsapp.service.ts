@@ -5,6 +5,7 @@ import { firstValueFrom } from 'rxjs';
 
 import type { WhatsAppWebhookPayload } from './interfaces/whatsapp-webhook.interface.js';
 import { MessagingService } from '../../messaging/messaging.service.js';
+import { OrganisationRegistrationService } from '../../organisations/organisation-registration.service.js';
 import type { BotResponseInterface } from '../../messaging/interfaces/bot-response.interface.js';
 
 @Injectable()
@@ -15,6 +16,7 @@ export class WhatsappWebhookService {
         private readonly httpService: HttpService,
         private readonly configService: ConfigService,
         private readonly messagingService: MessagingService,
+        private readonly registrationService: OrganisationRegistrationService,
     ) {}
 
     async handleWebhook(data: WhatsAppWebhookPayload): Promise<void> {
@@ -35,7 +37,12 @@ export class WhatsappWebhookService {
 
                     this.logger.log(`Incoming WhatsApp message: ${message.type}`);
 
-                    const response = this.messagingService.processMessage(messageBody);
+                    const registrationResponse = await this.registrationService.handleMessage(
+                        message.from,
+                        messageBody,
+                    );
+                    const response = registrationResponse ?? this.messagingService.processMessage(messageBody);
+
                     if (!response) continue;
 
                     await this.sendMessage(message.from, response, phoneNumberId);
