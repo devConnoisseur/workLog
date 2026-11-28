@@ -106,7 +106,18 @@ describe('OrganisationRegistrationService', () => {
         expect(registration.organisationName).toBe('Acme Limited');
         expect(registration.step).toBe(RegistrationStep.AWAITING_OWNER_NAME);
         expect(valid?.text).toContain('What is your full name?');
-        expect(registration.save).toHaveBeenCalledOnce();
+        expect(registration.save).not.toHaveBeenCalled();
+        expect(registrationSessionModel.updateOne).toHaveBeenCalledWith(
+            { phoneNumber: '2349000000000', step: RegistrationStep.AWAITING_ORGANISATION_NAME },
+            {
+                $set: {
+                    organisationName: 'Acme Limited',
+                    step: RegistrationStep.AWAITING_OWNER_NAME,
+                    expiresAt: expect.any(Date),
+                },
+            },
+            { runValidators: false },
+        );
     });
 
     it('saves the owner name and presents confirmation', async () => {
