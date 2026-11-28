@@ -36,7 +36,7 @@ const response = await fetch(
             name: flowName,
             categories: ['SIGN_UP'],
             flow_json: JSON.stringify(flowJson),
-            publish: true,
+            publish: false,
         }),
     },
 );
