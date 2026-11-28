@@ -15,7 +15,7 @@ export class RegistrationSession {
     @Prop({ required: true, unique: true, trim: true })
     phoneNumber: string;
 
-    @Prop({ required: true, enum: RegistrationStep })
+    @Prop({ type: String, required: true, enum: Object.values(RegistrationStep) })
     step: RegistrationStep;
 
     @Prop({ required: true, default: '' })
