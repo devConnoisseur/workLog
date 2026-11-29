@@ -1,31 +1,24 @@
-
 import { Module } from '@nestjs/common';
-import { ConfigModule } from '@nestjs/config';
+import { ConfigModule, ConfigService } from '@nestjs/config';
+import { MongooseModule } from '@nestjs/mongoose';
 
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
-
 import { WhatsappModule } from './integrations/whatsapp/whatsapp.module.js';
 
 @Module({
     imports: [
-
-        // Loads environment variables from .env.
-        // isGlobal means other modules can inject ConfigService.
-        ConfigModule.forRoot({
-            isGlobal: true,
+        ConfigModule.forRoot({ isGlobal: true }),
+        MongooseModule.forRootAsync({
+            imports: [ConfigModule],
+            inject: [ConfigService],
+            useFactory: (configService: ConfigService) => ({
+                uri: configService.getOrThrow<string>('MONGODB_URI'),
+            }),
         }),
-
-        // Registers our WhatsApp integration.
         WhatsappModule,
     ],
-
-    controllers: [
-        AppController,
-    ],
-
-    providers: [
-        AppService,
-    ],
+    controllers: [AppController],
+    providers: [AppService],
 })
 export class AppModule {}
